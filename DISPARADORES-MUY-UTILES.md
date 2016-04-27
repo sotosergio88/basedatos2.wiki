@@ -1,334 +1,332 @@
 ```SQL
 -----------------------------------------------------------------------------------------------------
 -----------------------------TRANSFERENCIA CUENTA A CUENTA-------------------------------------------
---vista para poder insertar una transferencia cuenta a cuenta (del mismo banco)
-create or replace view vista_transfe_cuenta as select tx.fecha, tx.caja_id, tx.cuenta_id, tr.cuentaadscrita, 
-tr.monto, tr.saldo, tr.cuentadest_id from transaccion tx join transferencia tr on tr.idtx=tx.idtx;
---disparador que inserta un registro en transaferencia si la cuenta origen tiene saldo suficiente
-create or replace trigger transferir_disparador instead of insert on vista_transfe_cuenta
-declare
-  saldo_cuenta_origen cuenta.saldo%type;
-  saldo_cuenta_destino cuenta.saldo%type;
-  id_tx transaccion.idtx%type;
-begin
-  --sacar el saldo de la cuenta de origen
-  select c.saldo into saldo_cuenta_origen from cuenta c where c.numcuenta = :new.cuenta_id;
-  --si el saldo de la cuenta de origen es mayor que el monto a transferir
-  if saldo_cuenta_origen > :new.monto then
-    saldo_cuenta_origen := saldo_cuenta_origen - :new.monto;
-    --actualizar la cuenta origen
-    update cuenta set saldo = saldo_cuenta_origen where numcuenta = :new.cuenta_id;
-    --actualizar la cuenta destino
-    select c.saldo into saldo_cuenta_destino from cuenta c where c.numcuenta = :new.cuentadest_id;
-    saldo_cuenta_destino := saldo_cuenta_destino + :new.monto;
-    update cuenta set saldo = saldo_cuenta_destino where numcuenta = :new.cuentadest_id;
-    --insertar los registros en transaccion y transferencia
-    select transaccion_seq.nextVal into id_tx from dual;
-    insert into transaccion values (id_tx, :new.fecha, :new.caja_id, :new.cuenta_id);
-    insert into transferencia values (:new.cuentaadscrita, :new.monto, saldo_cuenta_destino, id_tx, :new.cuentadest_id);
-  else
-    raise_application_error (-20011, 'Fondos insuficientes');
-  end if;
-end;
+--VISTA PARA PODER INSERTAR UNA TRANSFERENCIA CUENTA A CUENTA (DEL MISMO BANCO)
+CREATE OR REPLACE VIEW VISTA_TRANSFE_CUENTA AS SELECT TX.FECHA, TX.CAJA_ID, TX.CUENTA_ID, TR.CUENTAADSCRITA, 
+TR.MONTO, TR.SALDO, TR.CUENTADEST_ID FROM TRANSACCION TX JOIN TRANSFERENCIA TR ON TR.IDTX=TX.IDTX;
+--DISPARADOR QUE INSERTA UN REGISTRO EN TRANSAFERENCIA SI LA CUENTA ORIGEN TIENE SALDO SUFICIENTE
+CREATE OR REPLACE TRIGGER TRANSFERIR_DISPARADOR INSTEAD OF INSERT ON VISTA_TRANSFE_CUENTA
+DECLARE
+  SALDO_CUENTA_ORIGEN CUENTA.SALDO%TYPE;
+  SALDO_CUENTA_DESTINO CUENTA.SALDO%TYPE;
+  ID_TX TRANSACCION.IDTX%TYPE;
+BEGIN
+  --SACAR EL SALDO DE LA CUENTA DE ORIGEN
+  SELECT C.SALDO INTO SALDO_CUENTA_ORIGEN FROM CUENTA C WHERE C.NUMCUENTA = :NEW.CUENTA_ID;
+  --SI EL SALDO DE LA CUENTA DE ORIGEN ES MAYOR QUE EL MONTO A TRANSFERIR
+  IF SALDO_CUENTA_ORIGEN > :NEW.MONTO THEN
+    SALDO_CUENTA_ORIGEN := SALDO_CUENTA_ORIGEN - :NEW.MONTO;
+    --ACTUALIZAR LA CUENTA ORIGEN
+    UPDATE CUENTA SET SALDO = SALDO_CUENTA_ORIGEN WHERE NUMCUENTA = :NEW.CUENTA_ID;
+    --ACTUALIZAR LA CUENTA DESTINO
+    SELECT C.SALDO INTO SALDO_CUENTA_DESTINO FROM CUENTA C WHERE C.NUMCUENTA = :NEW.CUENTADEST_ID;
+    SALDO_CUENTA_DESTINO := SALDO_CUENTA_DESTINO + :NEW.MONTO;
+    UPDATE CUENTA SET SALDO = SALDO_CUENTA_DESTINO WHERE NUMCUENTA = :NEW.CUENTADEST_ID;
+    --INSERTAR LOS REGISTROS EN TRANSACCION Y TRANSFERENCIA
+    SELECT TRANSACCION_SEQ.NEXTVAL INTO ID_TX FROM DUAL;
+    INSERT INTO TRANSACCION VALUES (ID_TX, :NEW.FECHA, :NEW.CAJA_ID, :NEW.CUENTA_ID);
+    INSERT INTO TRANSFERENCIA VALUES (:NEW.CUENTAADSCRITA, :NEW.MONTO, SALDO_CUENTA_DESTINO, ID_TX, :NEW.CUENTADEST_ID);
+  ELSE
+    RAISE_APPLICATION_ERROR (-20011, 'FONDOS INSUFICIENTES');
+  END IF;
+END;
 ---------------------------TRANSFERENCIA CUENTA A CUENTA ADSCRITA--------------------------------------
---vista para insertar transferencia cuenta a cuentaAdscrita (cuenta adscrita de otro banco)
-create or replace view vista_transfe_adscrita as select tx.idtx, tx.caja_id, tx.cuenta_id, 
-tb.monto, tb.id_cunetadestino from transaccion tx join transfebanco tb on tx.idtx = tb.idtx; 
+--VISTA PARA INSERTAR TRANSFERENCIA CUENTA A CUENTAADSCRITA (CUENTA ADSCRITA DE OTRO BANCO)
+CREATE OR REPLACE VIEW VISTA_TRANSFE_ADSCRITA AS SELECT TX.IDTX, TX.CAJA_ID, TX.CUENTA_ID, 
+TB.MONTO, TB.ID_CUNETADESTINO FROM TRANSACCION TX JOIN TRANSFEBANCO TB ON TX.IDTX = TB.IDTX; 
 
-create or replace trigger transferir_cuenta_adscrita instead of insert on vista_transfe_adscrita
-declare
-  saldo_cuenta_origen cuenta.saldo%type;
-  id_tx transaccion.idtx%type;
-  fecha transaccion.fecha%type;
-begin
-  select c.saldo into saldo_cuenta_origen from cuenta c where c.numcuenta = :new.cuenta_id;
-  if saldo_cuenta_origen > :new.monto then
-    saldo_cuenta_origen := saldo_cuenta_origen + :new.monto;
-    update cuenta set saldo = saldo_cuenta_origen where numcuenta = :new.cuenta_id;
-    select transaccion_seq.nextVal into id_tx from dual;
-    select sysdate into fecha from dual;
-    insert into transaccion values (id_tx, fecha, :new.caja_id, :new.cuenta_id);
-    insert into transfebanco values (:new.monto, id_tx, :new.id_cunetadestino);
-  else
-    raise_application_error (-20011, 'Fondos insuficientes');
-  end if;
-end;
+CREATE OR REPLACE TRIGGER TRANSFERIR_CUENTA_ADSCRITA INSTEAD OF INSERT ON VISTA_TRANSFE_ADSCRITA
+DECLARE
+  SALDO_CUENTA_ORIGEN CUENTA.SALDO%TYPE;
+  ID_TX TRANSACCION.IDTX%TYPE;
+  FECHA TRANSACCION.FECHA%TYPE;
+BEGIN
+  SELECT C.SALDO INTO SALDO_CUENTA_ORIGEN FROM CUENTA C WHERE C.NUMCUENTA = :NEW.CUENTA_ID;
+  IF SALDO_CUENTA_ORIGEN > :NEW.MONTO THEN
+    SALDO_CUENTA_ORIGEN := SALDO_CUENTA_ORIGEN + :NEW.MONTO;
+    UPDATE CUENTA SET SALDO = SALDO_CUENTA_ORIGEN WHERE NUMCUENTA = :NEW.CUENTA_ID;
+    SELECT TRANSACCION_SEQ.NEXTVAL INTO ID_TX FROM DUAL;
+    SELECT SYSDATE INTO FECHA FROM DUAL;
+    INSERT INTO TRANSACCION VALUES (ID_TX, FECHA, :NEW.CAJA_ID, :NEW.CUENTA_ID);
+    INSERT INTO TRANSFEBANCO VALUES (:NEW.MONTO, ID_TX, :NEW.ID_CUNETADESTINO);
+  ELSE
+    RAISE_APPLICATION_ERROR (-20011, 'FONDOS INSUFICIENTES');
+  END IF;
+END;
 
 -----------------------------------------------------------------------------------------
 ----------------------------------CREAR CIERRE CAJA--------------------------------------
-create or replace view vista_cierre_caja as select cc.id from cierrecaja cc;
+CREATE OR REPLACE VIEW VISTA_CIERRE_CAJA AS SELECT CC.ID FROM CIERRECAJA CC;
 
-create or replace
-procedure proced_cierre_caja (fechaIni transaccion.fecha%type, 
-  fechaFin transaccion.fecha%type, idCaja cajero.id%type, id_turno_emp turnoempleado.id%type)
-is
-  --cursor para las transacciones de una caja
-  cursor cur_transacciones 
-    is select tx.idtx, tx.fecha, tx.cuenta_id, cg.monto as m_consg, cs.saldo as s_consul, rt.monto as m_retiro, 
-    tb.monto as m_transbanco, tf.monto as m_transfe
-    from transaccion tx join transfebanco tb on tx.idtx = tb.idtx join consignacion cg on tx.idtx = cg.idtx join retiro rt on tx.idtx = rt.idtx
-    join consultasaldo cs on tx.idtx = cs.idtx join transferencia tf on tx.idtx = tf.idtx
-    where tx.caja_id = idCaja and tx.fecha between fechaIni and fechaFin;
-  --cursor para los movimientos boveda de una caja
-  cursor cur_movboveda is select mb.monto from movboveda mb where mb.caja_id = idCaja and mb.fecha between fechaIni and fechaFin;
-  --cursor para los traslados caja de una caja
-  cursor cur_trasladoscaja is select tc.monto from trasladocajas tc where tc.cajaor_id = idCaja and tc.fecha between fechaIni and fechaFin;
-  --cursor para los pagos a servicios hechos en una caja
-  cursor cur_pagosaservicios is select pa.monto from pagosaservicios pa where pa.caja_id = idCaja 
-  and pa.fecha between fechaIni and fechaFin;
+CREATE OR REPLACE
+PROCEDURE PROCED_CIERRE_CAJA (FECHAINI TRANSACCION.FECHA%TYPE, 
+  FECHAFIN TRANSACCION.FECHA%TYPE, IDCAJA CAJERO.ID%TYPE, ID_TURNO_EMP TURNOEMPLEADO.ID%TYPE)
+IS
+  --CURSOR PARA LAS TRANSACCIONES DE UNA CAJA
+  CURSOR CUR_TRANSACCIONES 
+    IS SELECT TX.IDTX, TX.FECHA, TX.CUENTA_ID, CG.MONTO AS M_CONSG, CS.SALDO AS S_CONSUL, RT.MONTO AS M_RETIRO, 
+    TB.MONTO AS M_TRANSBANCO, TF.MONTO AS M_TRANSFE
+    FROM TRANSACCION TX JOIN TRANSFEBANCO TB ON TX.IDTX = TB.IDTX JOIN CONSIGNACION CG ON TX.IDTX = CG.IDTX JOIN RETIRO RT ON TX.IDTX = RT.IDTX
+    JOIN CONSULTASALDO CS ON TX.IDTX = CS.IDTX JOIN TRANSFERENCIA TF ON TX.IDTX = TF.IDTX
+    WHERE TX.CAJA_ID = IDCAJA AND TX.FECHA BETWEEN FECHAINI AND FECHAFIN;
+  --CURSOR PARA LOS MOVIMIENTOS BOVEDA DE UNA CAJA
+  CURSOR CUR_MOVBOVEDA IS SELECT MB.MONTO FROM MOVBOVEDA MB WHERE MB.CAJA_ID = IDCAJA AND MB.FECHA BETWEEN FECHAINI AND FECHAFIN;
+  --CURSOR PARA LOS TRASLADOS CAJA DE UNA CAJA
+  CURSOR CUR_TRASLADOSCAJA IS SELECT TC.MONTO FROM TRASLADOCAJAS TC WHERE TC.CAJAOR_ID = IDCAJA AND TC.FECHA BETWEEN FECHAINI AND FECHAFIN;
+  --CURSOR PARA LOS PAGOS A SERVICIOS HECHOS EN UNA CAJA
+  CURSOR CUR_PAGOSASERVICIOS IS SELECT PA.MONTO FROM PAGOSASERVICIOS PA WHERE PA.CAJA_ID = IDCAJA 
+  AND PA.FECHA BETWEEN FECHAINI AND FECHAFIN;
   
-  recaudado cierrecaja.recaudado%type;
-  entregado cierrecaja.recaudado%type;
-  cant_operaciones cierrecaja.cantoper%type;
-  id_cierre cierrecaja.id%type;
-begin
-  cant_operaciones := 0;
-  recaudado := 0;
-  entregado := 0;
+  RECAUDADO CIERRECAJA.RECAUDADO%TYPE;
+  ENTREGADO CIERRECAJA.RECAUDADO%TYPE;
+  CANT_OPERACIONES CIERRECAJA.CANTOPER%TYPE;
+  ID_CIERRE CIERRECAJA.ID%TYPE;
+BEGIN
+  CANT_OPERACIONES := 0;
+  RECAUDADO := 0;
+  ENTREGADO := 0;
   
-  for t_reg in cur_transacciones loop
-    --si el campo de consignacion tiene un valor
-    if t_reg.m_consg != null then
-      recaudado := recaudado + t_reg.m_consg;
-      cant_operaciones := cant_operaciones + 1;
-    --si el campo de consulta de saldo tiene un valor
-    elsif t_reg.s_consul != null then
-      cant_operaciones := cant_operaciones + 1;
-    --si el campo de retiron en efectivo tiene valor
-    elsif t_reg.m_retiro != null then
-      entregado := entregado + t_reg.m_retiro;
-      cant_operaciones := cant_operaciones + 1;
-    elsif t_reg.m_transbanco != null then 
-      entregado := entregado + t_reg.m_transbanco;
-      cant_operaciones := cant_operaciones + 1;
-    else
-      recaudado := recaudado + t_reg.m_transfe;
-    end if;
-  end loop;
+  FOR T_REG IN CUR_TRANSACCIONES LOOP
+    --SI EL CAMPO DE CONSIGNACION TIENE UN VALOR
+    IF T_REG.M_CONSG != NULL THEN
+      RECAUDADO := RECAUDADO + T_REG.M_CONSG;
+      CANT_OPERACIONES := CANT_OPERACIONES + 1;
+    --SI EL CAMPO DE CONSULTA DE SALDO TIENE UN VALOR
+    ELSIF T_REG.S_CONSUL != NULL THEN
+      CANT_OPERACIONES := CANT_OPERACIONES + 1;
+    --SI EL CAMPO DE RETIRON EN EFECTIVO TIENE VALOR
+    ELSIF T_REG.M_RETIRO != NULL THEN
+      ENTREGADO := ENTREGADO + T_REG.M_RETIRO;
+      CANT_OPERACIONES := CANT_OPERACIONES + 1;
+    ELSIF T_REG.M_TRANSBANCO != NULL THEN 
+      ENTREGADO := ENTREGADO + T_REG.M_TRANSBANCO;
+      CANT_OPERACIONES := CANT_OPERACIONES + 1;
+    ELSE
+      RECAUDADO := RECAUDADO + T_REG.M_TRANSFE;
+    END IF;
+  END LOOP;
   
-  for m_reg in cur_movboveda loop
-    entregado := entregado + m_reg.monto;
-    cant_operaciones := cant_operaciones + 1;
-  end loop;
+  FOR M_REG IN CUR_MOVBOVEDA LOOP
+    ENTREGADO := ENTREGADO + M_REG.MONTO;
+    CANT_OPERACIONES := CANT_OPERACIONES + 1;
+  END LOOP;
   
-  for t_reg in cur_trasladoscaja loop
-    entregado := entregado + t_reg.monto;
-    cant_operaciones := cant_operaciones + 1;
-  end loop;
+  FOR T_REG IN CUR_TRASLADOSCAJA LOOP
+    ENTREGADO := ENTREGADO + T_REG.MONTO;
+    CANT_OPERACIONES := CANT_OPERACIONES + 1;
+  END LOOP;
   
-  for r_pagos in cur_pagosaservicios loop
-    recaudado := recaudado + r_pagos.monto;
-    cant_operaciones := cant_operaciones + 1;
-  end loop;
+  FOR R_PAGOS IN CUR_PAGOSASERVICIOS LOOP
+    RECAUDADO := RECAUDADO + R_PAGOS.MONTO;
+    CANT_OPERACIONES := CANT_OPERACIONES + 1;
+  END LOOP;
   
-  insert into cierrecaja values (0, cant_operaciones, '',entregado, 0, recaudado, id_turno_emp);  
-end;
+  INSERT INTO CIERRECAJA VALUES (0, CANT_OPERACIONES, '',ENTREGADO, 0, RECAUDADO, ID_TURNO_EMP);  
+END;
 
-create or replace
-trigger crear_cierre_caja instead of insert on vista_cierre_caja
-declare
-  --se necesita el usuario en sesion (empleado)
-  id_emp empleado.usuario%type;
-  /*OJO falta averiguar el turno empleado segun el empleado que esta en sesion*/
-  id_turno_emp turnoempleado.id%type;
-  hora_ini turno.horainicio%type;
-  hora_fin turno.horainicio%type;
-  fecha_ini transaccion.fecha%type;
-  fecha_fin transaccion.fecha%type;
-  id_caja cajero.id%type;
-begin
+CREATE OR REPLACE
+TRIGGER CREAR_CIERRE_CAJA INSTEAD OF INSERT ON VISTA_CIERRE_CAJA
+DECLARE
+  --SE NECESITA EL USUARIO EN SESION (EMPLEADO)
+  ID_EMP EMPLEADO.USUARIO%TYPE;
+  /*OJO FALTA AVERIGUAR EL TURNO EMPLEADO SEGUN EL EMPLEADO QUE ESTA EN SESION*/
+  ID_TURNO_EMP TURNOEMPLEADO.ID%TYPE;
+  HORA_INI TURNO.HORAINICIO%TYPE;
+  HORA_FIN TURNO.HORAINICIO%TYPE;
+  FECHA_INI TRANSACCION.FECHA%TYPE;
+  FECHA_FIN TRANSACCION.FECHA%TYPE;
+  ID_CAJA CAJERO.ID%TYPE;
+BEGIN
 
-  --1.saber el id del empleado en sesion
-  --2.saber la fecha inicial, fecha final e id de caja para sacar las transacciones hechas entre esas fechas
-  select max(t.fecha), t.horainicio, t.horafin into fecha_ini, hora_ini, hora_fin from turnoempleado te join turno t 
-  on t.id = te.id_turno where te.id_empleado = id_emp;
-  /*NOTA: como se le pone a una fecha la hora que se indique (sin sumar ni restar) ?*/
-  fecha_fin := fecha_ini; 
-  proced_cierre_caja (fecha_ini, fecha_fin, id_caja,id_turno_emp);
+  --1.SABER EL ID DEL EMPLEADO EN SESION
+  --2.SABER LA FECHA INICIAL, FECHA FINAL E ID DE CAJA PARA SACAR LAS TRANSACCIONES HECHAS ENTRE ESAS FECHAS
+  SELECT MAX(T.FECHA), T.HORAINICIO, T.HORAFIN INTO FECHA_INI, HORA_INI, HORA_FIN FROM TURNOEMPLEADO TE JOIN TURNO T 
+  ON T.ID = TE.ID_TURNO WHERE TE.ID_EMPLEADO = ID_EMP;
+  /*NOTA: COMO SE LE PONE A UNA FECHA LA HORA QUE SE INDIQUE (SIN SUMAR NI RESTAR) ?*/
+  FECHA_FIN := FECHA_INI; 
+  PROCED_CIERRE_CAJA (FECHA_INI, FECHA_FIN, ID_CAJA,ID_TURNO_EMP);
   
-end;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 --------------------------------MOVIMIENTO CAJA A CAJA----------------------------------------------------
-create or replace trigger crear_traslado_cajas before insert on trasladocajas for each row
-declare
-  saldo_caja cajero.saldo%type;
-begin
-  select c.saldo into saldo_caja from cajero c where c.id = :new.cajero_id;
-  if saldo_caja < :new.monto then
-    raise_application_error(-20012, 'El monto que quiere transferir supera el saldo que tiene en la caja');
-  end if;
-end;
+CREATE OR REPLACE TRIGGER CREAR_TRASLADO_CAJAS BEFORE INSERT ON TRASLADOCAJAS FOR EACH ROW
+DECLARE
+  SALDO_CAJA CAJERO.SALDO%TYPE;
+BEGIN
+  SELECT C.SALDO INTO SALDO_CAJA FROM CAJERO C WHERE C.ID = :NEW.CAJERO_ID;
+  IF SALDO_CAJA < :NEW.MONTO THEN
+    RAISE_APPLICATION_ERROR(-20012, 'EL MONTO QUE QUIERE TRANSFERIR SUPERA EL SALDO QUE TIENE EN LA CAJA');
+  END IF;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 --------------------------------MOVIMIENTO CAJA A BOVEDA--------------------------------------------------
-create or replace trigger crear_traslado_bov before insert on movboveda for each row
-declare
-  saldo_caja cajero.saldo%type;
-begin
-  select c.saldo into saldo_caja from cajero c where c.id = :new.caja_id;
-  if saldo_caja < :new.monto then
-    raise_application_error(-20012, 'El monto que quiere transferir supera el saldo que tiene en la caja');
-  end if;
-end;
+CREATE OR REPLACE TRIGGER CREAR_TRASLADO_BOV BEFORE INSERT ON MOVBOVEDA FOR EACH ROW
+DECLARE
+  SALDO_CAJA CAJERO.SALDO%TYPE;
+BEGIN
+  SELECT C.SALDO INTO SALDO_CAJA FROM CAJERO C WHERE C.ID = :NEW.CAJA_ID;
+  IF SALDO_CAJA < :NEW.MONTO THEN
+    RAISE_APPLICATION_ERROR(-20012, 'EL MONTO QUE QUIERE TRANSFERIR SUPERA EL SALDO QUE TIENE EN LA CAJA');
+  END IF;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 --------------------------------REGISTRAR CUENTA ADSCRITA-------------------------------------------------
-create or replace trigger registrar_cuenta_adscrita before insert on cuentasadscritas for each row
-declare
-  cursor cur_cuentas is select ca.idcuentaads from cuentasadscritas ca where ca.id_cuenta = :new.id_cuenta;
-begin
-  for r_cuenta in cur_cuentas loop
-    if r_cuenta.idcuentaads = :new.idcuentaads then
-      raise_application_error(-20013, 'El numero de cuenta que ingreso ya esta registrado');
-    end if;
-  end loop;
-end;
+CREATE OR REPLACE TRIGGER REGISTRAR_CUENTA_ADSCRITA BEFORE INSERT ON CUENTASADSCRITAS FOR EACH ROW
+DECLARE
+  CURSOR CUR_CUENTAS IS SELECT CA.IDCUENTAADS FROM CUENTASADSCRITAS CA WHERE CA.ID_CUENTA = :NEW.ID_CUENTA;
+BEGIN
+  FOR R_CUENTA IN CUR_CUENTAS LOOP
+    IF R_CUENTA.IDCUENTAADS = :NEW.IDCUENTAADS THEN
+      RAISE_APPLICATION_ERROR(-20013, 'EL NUMERO DE CUENTA QUE INGRESO YA ESTA REGISTRADO');
+    END IF;
+  END LOOP;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 --------------------------------PROGRAMAR PAGO AUTOMATICO-------------------------------------------------
-create or replace trigger programar_pagos_auto before insert on cuentaservicio for each row
-declare
-  cursor cur_servicios is select cs.id_servicio from cuentaservicio cs where cs.id_cuenta = :new.id_cuenta;
-begin
-  for r_servicio in cur_servicios loop
-    if r_servicio.id_servicio = :new.id_servicio then
-      raise_application_error (-20014, 'El servicio ya esta registrado en esta cuenta');
-    end if;
-  end loop;
-end;
+CREATE OR REPLACE TRIGGER PROGRAMAR_PAGOS_AUTO BEFORE INSERT ON CUENTASERVICIO FOR EACH ROW
+DECLARE
+  CURSOR CUR_SERVICIOS IS SELECT CS.ID_SERVICIO FROM CUENTASERVICIO CS WHERE CS.ID_CUENTA = :NEW.ID_CUENTA;
+BEGIN
+  FOR R_SERVICIO IN CUR_SERVICIOS LOOP
+    IF R_SERVICIO.ID_SERVICIO = :NEW.ID_SERVICIO THEN
+      RAISE_APPLICATION_ERROR (-20014, 'EL SERVICIO YA ESTA REGISTRADO EN ESTA CUENTA');
+    END IF;
+  END LOOP;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 --------------------------------------SOLICITUD PRODUCTOS-------------------------------------------------
-create or replace trigger crear_solicitud_prod before insert on solicitudcredito for each row
-declare
-  --cursor para listar las solicitudes de credito de un cliente
-  cursor cur_solicitudes is select sc.producto_id from solicitudcredito sc where sc.cliente_id = :new.cliente_id and sc.estado = 1;
-begin
-  for r_sol in cur_solicitudes loop
-    if r_sol.producto_id = :new.producto_id then
-      raise_application_error (-20014, 'El producto solicitado ya esta pendiente en una solicitud');
-    end if;
-  end loop;
-end;
+CREATE OR REPLACE TRIGGER CREAR_SOLICITUD_PROD BEFORE INSERT ON SOLICITUDCREDITO FOR EACH ROW
+DECLARE
+  --CURSOR PARA LISTAR LAS SOLICITUDES DE CREDITO DE UN CLIENTE
+  CURSOR CUR_SOLICITUDES IS SELECT SC.PRODUCTO_ID FROM SOLICITUDCREDITO SC WHERE SC.CLIENTE_ID = :NEW.CLIENTE_ID AND SC.ESTADO = 1;
+BEGIN
+  FOR R_SOL IN CUR_SOLICITUDES LOOP
+    IF R_SOL.PRODUCTO_ID = :NEW.PRODUCTO_ID THEN
+      RAISE_APPLICATION_ERROR (-20014, 'EL PRODUCTO SOLICITADO YA ESTA PENDIENTE EN UNA SOLICITUD');
+    END IF;
+  END LOOP;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 --------------------------------------CREAR SUCURSAL FISICA-----------------------------------------------
---vista para insertar una sucursal fisica
-create or replace view vista_sucursal_fisica as select s.id, s.nombre, sf.ubicacion, sf.boveda_id 
-from sucursal s join sucursalfisica sf on sf.id = s.id;
+--VISTA PARA INSERTAR UNA SUCURSAL FISICA
+CREATE OR REPLACE VIEW VISTA_SUCURSAL_FISICA AS SELECT S.ID, S.NOMBRE, SF.UBICACION, SF.BOVEDA_ID 
+FROM SUCURSAL S JOIN SUCURSALFISICA SF ON SF.ID = S.ID;
 
-create or replace
-trigger crear_sucursal_fisica instead of insert on vista_sucursal_fisica
-declare
-  --cursor para listar todas las sucursales fisicas
-  cursor cur_sucursales is select s.nombre from sucursal s;
-begin
-  for r_suc in cur_sucursales loop
-    if r_suc.nombre = :new.nombre then
-      raise_application_error (-20015, 'El nombre ingresado ya esta asignado a una sucursal');
-    end if;
-  end loop;
-end;
+CREATE OR REPLACE
+TRIGGER CREAR_SUCURSAL_FISICA INSTEAD OF INSERT ON VISTA_SUCURSAL_FISICA
+DECLARE
+  --CURSOR PARA LISTAR TODAS LAS SUCURSALES FISICAS
+  CURSOR CUR_SUCURSALES IS SELECT S.NOMBRE FROM SUCURSAL S;
+BEGIN
+  FOR R_SUC IN CUR_SUCURSALES LOOP
+    IF R_SUC.NOMBRE = :NEW.NOMBRE THEN
+      RAISE_APPLICATION_ERROR (-20015, 'EL NOMBRE INGRESADO YA ESTA ASIGNADO A UNA SUCURSAL');
+    END IF;
+  END LOOP;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 --------------------------------------AVANCE TARJETA CREDITO----------------------------------------------
-create or replace 
-trigger hacer_avance_tarjeta before insert on avancet for each row
-declare
-  saldo_cuenta cuenta.saldo%type;
-  id_cuenta cuenta.numcuenta%type;
-begin
-  select c.cuenta_numcuenta into id_cuenta from credito c where c.id = :new.tarjetac_id;
-  select c.saldo into saldo_cuenta from cuenta c where c.numcuenta = id_cuenta;
-  if saldo_cuenta < :new.monto then
-    raise_application_error(-20011, 'Fondos insuficientes');
-  end if;
-end;
+CREATE OR REPLACE 
+TRIGGER HACER_AVANCE_TARJETA BEFORE INSERT ON AVANCET FOR EACH ROW
+DECLARE
+  SALDO_CUENTA CUENTA.SALDO%TYPE;
+  ID_CUENTA CUENTA.NUMCUENTA%TYPE;
+BEGIN
+  SELECT C.CUENTA_NUMCUENTA INTO ID_CUENTA FROM CREDITO C WHERE C.ID = :NEW.TARJETAC_ID;
+  SELECT C.SALDO INTO SALDO_CUENTA FROM CUENTA C WHERE C.NUMCUENTA = ID_CUENTA;
+  IF SALDO_CUENTA < :NEW.MONTO THEN
+    RAISE_APPLICATION_ERROR(-20011, 'FONDOS INSUFICIENTES');
+  END IF;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 ---------------------------------------HACER RETIRO EN EFECTIVO-------------------------------------------
---vista para insertar un retiro
-create or replace view vista_retiro as select tx.idtx, tx.fecha, tx.caja_id, tx.cuenta_id, r.monto 
-from transaccion tx join retiro r on tx.idtx = r.idtx;
+--VISTA PARA INSERTAR UN RETIRO
+CREATE OR REPLACE VIEW VISTA_RETIRO AS SELECT TX.IDTX, TX.FECHA, TX.CAJA_ID, TX.CUENTA_ID, R.MONTO 
+FROM TRANSACCION TX JOIN RETIRO R ON TX.IDTX = R.IDTX;
 
-create or replace 
-trigger crear_retiro instead of insert on vista_retiro
-declare
-  saldo_cuenta cuenta.saldo%type;
-begin
-  select c.saldo into saldo_cuenta from cuenta c where c.numcuenta = :new.cuenta_id;
-  if saldo_cuenta < :new.monto then
-    raise_application_error(-20011, 'Fondos insuficientes');
-  else
-    insert into transaccion values (:new.idtx, :new.fecha, :new.caja_id, :new.cuenta_id);
-    saldo_cuenta := saldo_cuenta - :new.monto;
-    insert into retiro values (:new.monto, saldo_cuenta, :new.idtx);
-  end if;
-end;
+CREATE OR REPLACE 
+TRIGGER CREAR_RETIRO INSTEAD OF INSERT ON VISTA_RETIRO
+DECLARE
+  SALDO_CUENTA CUENTA.SALDO%TYPE;
+BEGIN
+  SELECT C.SALDO INTO SALDO_CUENTA FROM CUENTA C WHERE C.NUMCUENTA = :NEW.CUENTA_ID;
+  IF SALDO_CUENTA < :NEW.MONTO THEN
+    RAISE_APPLICATION_ERROR(-20011, 'FONDOS INSUFICIENTES');
+  ELSE
+    INSERT INTO TRANSACCION VALUES (:NEW.IDTX, :NEW.FECHA, :NEW.CAJA_ID, :NEW.CUENTA_ID);
+    SALDO_CUENTA := SALDO_CUENTA - :NEW.MONTO;
+    INSERT INTO RETIRO VALUES (:NEW.MONTO, SALDO_CUENTA, :NEW.IDTX);
+  END IF;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 -----------------------------------------REALIZAR CONSIGNACION--------------------------------------------
---vista para insertar una consignacion
-create or replace view vista_consignacion as select tx.idtx, tx.fecha, tx.caja_id, tx.cuenta_id, c.monto 
-from transaccion tx join consignacion c on tx.idtx = c.idtx;
---disparador que actualiza el saldo de una cuenta despues de una consignacion
-create or replace
-trigger crear_consignacion instead of insert on vista_consignacion
-declare
-  saldo_cuenta cuenta.saldo%type;
-begin
-  select c.saldo into saldo_cuenta from cuenta c where c.numcuenta = :new.cuenta_id;
-  saldo_cuenta := saldo_cuenta + :new.monto;
-  update cuenta set saldo = saldo_cuenta where numcuenta = :new.cuenta_id;
-  insert into transaccion values (:new.idtx, :new.fecha, :new.caja_id, :new.cuenta_id);
-  insert into consignacion values (:new.monto, :new.idtx);
-end;
+--VISTA PARA INSERTAR UNA CONSIGNACION
+CREATE OR REPLACE VIEW VISTA_CONSIGNACION AS SELECT TX.IDTX, TX.FECHA, TX.CAJA_ID, TX.CUENTA_ID, C.MONTO 
+FROM TRANSACCION TX JOIN CONSIGNACION C ON TX.IDTX = C.IDTX;
+--DISPARADOR QUE ACTUALIZA EL SALDO DE UNA CUENTA DESPUES DE UNA CONSIGNACION
+CREATE OR REPLACE
+TRIGGER CREAR_CONSIGNACION INSTEAD OF INSERT ON VISTA_CONSIGNACION
+DECLARE
+  SALDO_CUENTA CUENTA.SALDO%TYPE;
+BEGIN
+  SELECT C.SALDO INTO SALDO_CUENTA FROM CUENTA C WHERE C.NUMCUENTA = :NEW.CUENTA_ID;
+  SALDO_CUENTA := SALDO_CUENTA + :NEW.MONTO;
+  UPDATE CUENTA SET SALDO = SALDO_CUENTA WHERE NUMCUENTA = :NEW.CUENTA_ID;
+  INSERT INTO TRANSACCION VALUES (:NEW.IDTX, :NEW.FECHA, :NEW.CAJA_ID, :NEW.CUENTA_ID);
+  INSERT INTO CONSIGNACION VALUES (:NEW.MONTO, :NEW.IDTX);
+END;
 
 ----------------------------------------------------------------------------------------------------------
 ---------------------------REALIZAR PAGO AUTOMATICO A SERVICIO ADSCRITO-----------------------------------
---vista para insertar un pago automatico a un servicio adscrito
-create or replace view vista_pagos_automaticos as select tx.idtx, tx.fecha, tx.cuenta_id, pa.monto, pa.id_servicio 
-from transaccion tx join pagosautomaticos pa on pa.idtx = tx.idtx;
+--VISTA PARA INSERTAR UN PAGO AUTOMATICO A UN SERVICIO ADSCRITO
+CREATE OR REPLACE VIEW VISTA_PAGOS_AUTOMATICOS AS SELECT TX.IDTX, TX.FECHA, TX.CUENTA_ID, PA.MONTO, PA.ID_SERVICIO 
+FROM TRANSACCION TX JOIN PAGOSAUTOMATICOS PA ON PA.IDTX = TX.IDTX;
 
-create or replace
-trigger crear_pago_automatico instead of insert on vista_pagos_automaticos
-declare
-  saldo_cuenta cuenta.saldo%type;
-begin
-  select c.saldo into saldo_cuenta from cuenta c where c.numcuenta = :new.cuenta_id;
-  if saldo_cuenta > :new.monto then
-    saldo_cuenta := saldo_cuenta - :new.monto;
-    update cuenta set saldo = saldo_cuenta where numcuenta = :new.cuenta_id;
-    insert into transaccion values(:new.idtx, :new.fecha, null, :new.cuenta_id);
-    insert into pagosautomaticos values(:new.monto, :new.idtx, :new.id_servicio);
-  else
-    raise_application_error(-20011, 'Fondos insuficientes');
-  end if;
-end;
+CREATE OR REPLACE
+TRIGGER CREAR_PAGO_AUTOMATICO INSTEAD OF INSERT ON VISTA_PAGOS_AUTOMATICOS
+DECLARE
+  SALDO_CUENTA CUENTA.SALDO%TYPE;
+BEGIN
+  SELECT C.SALDO INTO SALDO_CUENTA FROM CUENTA C WHERE C.NUMCUENTA = :NEW.CUENTA_ID;
+  IF SALDO_CUENTA > :NEW.MONTO THEN
+    SALDO_CUENTA := SALDO_CUENTA - :NEW.MONTO;
+    UPDATE CUENTA SET SALDO = SALDO_CUENTA WHERE NUMCUENTA = :NEW.CUENTA_ID;
+    INSERT INTO TRANSACCION VALUES(:NEW.IDTX, :NEW.FECHA, NULL, :NEW.CUENTA_ID);
+    INSERT INTO PAGOSAUTOMATICOS VALUES(:NEW.MONTO, :NEW.IDTX, :NEW.ID_SERVICIO);
+  ELSE
+    RAISE_APPLICATION_ERROR(-20011, 'FONDOS INSUFICIENTES');
+  END IF;
+END;
 
 ----------------------------------------------------------------------------------------------------------
 ------------------------------------ASIGNAR TURNO EMPLEADO-----------------------------------------------
-create or replace
-trigger crear_turno_empleado before insert on turnoempleado for each row
-declare
-  cursor cur_turnos is select te.id_turno from turnoempleado te where te.id_empleado = :new.id_empleado;
-begin
-  for r_turno in cur_turnos loop
-    if r_turno.id_turno = :new.id_turno then
-      raise_application_error(-20016,'El empleado ya tiene asignado este turno');
-    end if;
-  end loop;
-end;
+CREATE OR REPLACE
+TRIGGER CREAR_TURNO_EMPLEADO BEFORE INSERT ON TURNOEMPLEADO FOR EACH ROW
+DECLARE
+  CURSOR CUR_TURNOS IS SELECT TE.ID_TURNO FROM TURNOEMPLEADO TE WHERE TE.ID_EMPLEADO = :NEW.ID_EMPLEADO;
+BEGIN
+  FOR R_TURNO IN CUR_TURNOS LOOP
+    IF R_TURNO.ID_TURNO = :NEW.ID_TURNO THEN
+      RAISE_APPLICATION_ERROR(-20016,'EL EMPLEADO YA TIENE ASIGNADO ESTE TURNO');
+    END IF;
+  END LOOP;
+END;
 
 ----------------------------------OPERACIONES CON FECHAS DEL SISTEMA------------------------------------
-select sysdate from dual;
-select current_timestamp from dual;
-select to_char (sysdate, 'DD/MM/YYYY HH:MI AM') from dual;
---con 'MONTH' se adicionan meses y con 'YEAR' años
-select sysdate + numtoyminterval(2,'MONTH') from dual;
---vista para insertar un turno empleado
-
-
+SELECT SYSDATE FROM DUAL;
+SELECT CURRENT_TIMESTAMP FROM DUAL;
+SELECT TO_CHAR (SYSDATE, 'DD/MM/YYYY HH:MI AM') FROM DUAL;
+--CON 'MONTH' SE ADICIONAN MESES Y CON 'YEAR' AÑOS
+SELECT SYSDATE + NUMTOYMINTERVAL(2,'MONTH') FROM DUAL;
+--VISTA PARA INSERTAR UN TURNO EMPLEADO
 
 ```
